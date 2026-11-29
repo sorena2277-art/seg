@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#3949ab">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<title>جداساز هوشمند تصویر</title>
+<style>
+:root{--p:#3949ab;--pl:#e8eaf6;--bad:#c62828;--bg:#fafafa}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:system-ui,"Vazirmatn",Tahoma,sans-serif;background:var(--bg);color:#212121}
+header{background:var(--p);color:#fff;padding:18px 16px}
+header h1{margin:0 0 4px;font-size:21px}header p{margin:0;font-size:13px;opacity:.9}
+main{max-width:760px;margin:0 auto;padding:12px}
+.card{background:#fff;border-radius:14px;box-shadow:0 1px 4px #0002;padding:12px;margin-bottom:12px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+button,.btn{font:inherit;border:0;border-radius:10px;padding:11px 14px;background:var(--pl);color:var(--p);cursor:pointer;font-weight:600}
+button.primary{background:var(--p);color:#fff}
+button:disabled{opacity:.4}button.danger{color:var(--bad)}
+.grow{flex:1;min-width:120px;text-align:center}
+.chip{border:2px solid transparent;padding:8px 12px;border-radius:20px;font-size:14px}
+.chip.on{background:var(--p);color:#fff}
+.obj{display:inline-flex;align-items:center;gap:6px;border:2px solid #ccc;border-radius:18px;padding:5px 10px;margin:3px;font-size:14px;background:#fff;font-weight:500;color:#212121}
+.obj.sel{border-color:var(--p);background:var(--pl)}
+.dot{width:12px;height:12px;border-radius:50%;display:inline-block}
+.stage{position:relative;background:#222;border-radius:12px;overflow:hidden;line-height:0}
+canvas#view{width:100%;height:auto;display:block;touch-action:manipulation}
+.hint{position:absolute;top:6px;left:50%;transform:translateX(-50%);background:#0009;color:#fff;font-size:12px;line-height:1.5;padding:3px 10px;border-radius:8px;white-space:nowrap;pointer-events:none}
+.checker{background-color:#ddd;background-image:conic-gradient(#fff 25%,#ccc 0 50%,#fff 0 75%,#ccc 0);background-size:20px 20px;border-radius:12px;padding:6px;line-height:0}
+.checker canvas,.checker img{max-width:100%;max-height:60vh;display:block;margin:0 auto}
+#preview{max-width:100%;max-height:260px;border-radius:10px;display:block;margin:10px auto}
+.hide{display:none!important}
+#busy{position:fixed;inset:0;background:#0009;display:flex;align-items:center;justify-content:center;z-index:9}
+#busy>div{background:#fff;border-radius:16px;padding:22px 26px;text-align:center;min-width:230px}
+.spin{width:34px;height:34px;border:4px solid var(--pl);border-top-color:var(--p);border-radius:50%;margin:0 auto 12px;animation:r 1s linear infinite}
+@keyframes r{to{transform:rotate(360deg)}}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#323232;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;z-index:10;max-width:90%;text-align:center}
+small{color:#666}
+input[type=range]{flex:1}
+label.sw{display:flex;align-items:center;gap:8px}
+</style>
+</head>
+<body>
+<header><h1>جداساز هوشمند تصویر</h1><p>روی هر شیء لمس کنید تا از تصویر جدا شود. همه‌چیز روی خود گوشی اجرا می‌شود.</p></header>
+<main>
+  <section class="card" id="secPick">
+    <div class="row">
+      <button class="primary grow" id="btnGallery">انتخاب از گالری</button>
+      <button class="grow" id="btnCamera">گرفتن عکس</button>
+    </div>
+    <input type="file" id="fileGallery" accept="image/*" class="hide">
+    <input type="file" id="fileCamera" accept="image/*" capture="environment" class="hide">
+    <canvas id="preview" class="hide"></canvas>
+    <div class="row hide" id="startRow"><button class="primary grow" id="btnStart">شروع پردازش</button></div>
+    <small id="firstNote">اولین بار حدود ۴۵ مگابایت مدل دانلود می‌شود و بعد روی گوشی ذخیره می‌ماند (دفعه‌های بعد آفلاین هم کار می‌کند).</small>
+  </section>
+
+  <section id="secEdit" class="hide">
+    <div class="card">
+      <div class="stage"><canvas id="view"></canvas><div class="hint" id="hint"></div></div>
+      <div class="row" style="margin-top:10px" id="tools"></div>
+      <div class="row hide" id="brushRow" style="margin-top:8px"><small>اندازه قلم</small><input type="range" id="brushSize" min="6" max="70" value="24"></div>
+      <div class="row" style="margin-top:10px">
+        <button id="btnUndo" disabled>واگرد</button><button id="btnRedo" disabled>ازنو</button>
+        <button id="btnNew">عکس دیگر</button>
+        <button id="btnAuto" class="grow">تشخیص خودکار</button>
+        <button id="btnMasks">مخفی کردن ماسک‌ها</button>
+      </div>
+    </div>
+    <div class="card">
+      <b id="objTitle">اشیا</b>
+      <div id="objList" style="margin-top:6px"></div>
+      <div class="row hide" id="selRow" style="margin-top:8px">
+        <label class="sw"><input type="checkbox" id="chkOut"> در خروجی</label>
+        <button id="btnVis">مخفی کردن ماسک</button>
+        <button id="btnRename">نام‌گذاری</button>
+        <button id="btnDeselect">حذف انتخاب</button>
+        <button id="btnDel" class="danger">حذف شیء</button>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <button class="primary grow" id="btnCut">حذف پس‌زمینه و ذخیره</button>
+        <button id="btnClear" class="danger">پاک‌کردن همه</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="secOut" class="card hide">
+    <div class="checker" id="outBox"></div>
+    <p id="outInfo"><small></small></p>
+    <div class="row">
+      <button class="chip on" id="vCut">جداشده</button><button class="chip" id="vOrig">تصویر اصلی (قبل)</button>
+      <label class="sw"><input type="checkbox" id="chkCrop" checked> برش به اندازه شیء</label>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <button class="primary grow" id="btnSave">ذخیره PNG شفاف</button>
+      <button class="grow" id="btnShare">اشتراک‌گذاری / ذخیره در گالری</button>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <button class="grow" id="btnMask">ذخیره ماسک</button>
+      <button class="grow" id="btnEach">ذخیره هر شیء جدا</button>
+      <button class="grow" id="btnBack">بازگشت به ویرایش</button>
+    </div>
+  </section>
+</main>
+<div id="busy" class="hide"><div><div class="spin"></div><div id="busyText"></div><small id="busySub"></small></div></div>
+<div id="toast" class="hide"></div>
+
+<script src="ort.wasm.min.js"></script>
+<script src="core.js"></script>
+<script>
+'use strict';
+const C = SegCore;
+const $ = id => document.getElementById(id);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const PALETTE = [[229,57,53],[30,136,229],[67,160,71],[251,140,0],[142,36,170],[0,172,193],[253,216,53],[216,27,96],[109,76,65],[57,73,171],[124,179,66],[0,137,123]];
+const TOOLS = [['select','انتخاب هوشمند','روی یک شیء لمس کنید'],['new','شیء جدید','با لمس، شیء جدیدی ساخته می‌شود'],['pos','نقطه مثبت (+)','بخش جاافتاده را اضافه کنید'],
+  ['neg','نقطه منفی (−)','بخش اضافی را حذف کنید'],['brushAdd','قلم افزودن','با کشیدن انگشت به ماسک اضافه کنید'],['brushErase','پاک‌کن','با کشیدن انگشت از ماسک پاک کنید']];
+
+let ort_ = window.ort, enc = null, dec = null, emb = null;
+let origC = null, workC = null, W = 0, H = 0;
+let objects = [], selId = null, nextId = 1, tool = 'select', showMasks = true;
+let undoS = [], redoS = [], busyFlag = false, cutC = null, fromOut = false;
+
+// ---------- UI helpers ----------
+function toast(t) { const e = $('toast'); e.textContent = t; e.classList.remove('hide'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.add('hide'), 4200); }
+function busy(t, sub) { if (t == null) { $('busy').classList.add('hide'); busyFlag = false; return; } busyFlag = true; $('busy').classList.remove('hide'); $('busyText').textContent = t; $('busySub').textContent = sub || ''; }
+async function yieldUI() { await sleep(40); }
+function show(sec) { ['secPick', 'secEdit', 'secOut'].forEach(s => $(s).classList.toggle('hide', s !== sec && !(sec === 'secEdit' && false))); }
+
+// ---------- models ----------
+async function fetchParts(base, onBytes) {
+  const chunks = []; let total = 0;
+  for (let i = 0; ; i++) {
+    const r = await fetch(base + '.part' + String(i).padStart(2, '0'));
+    if (!r.ok) { if (i === 0) throw new Error('فایل مدل پیدا نشد: ' + base); break; }
+    const b = new Uint8Array(await r.arrayBuffer()); chunks.push(b); total += b.length; onBytes && onBytes(b.length);
+  }
+  const out = new Uint8Array(total); let o = 0; for (const c of chunks) { out.set(c, o); o += c.length; } return out;
+}
+async function ensureModels() {
+  if (enc && dec) return;
+  const TOTAL = 10.6e6 + 28e6 + 16.5e6; let got = 0;
+  const upd = n => { got += n; busy('در حال دانلود مدل هوش مصنوعی…', Math.min(99, Math.round(got / TOTAL * 100)) + '٪'); };
+  busy('در حال دانلود مدل هوش مصنوعی…', '۰٪');
+  const wasm = await fetchParts('ort-wasm-simd.wasm', upd);
+  const wasmUrl = URL.createObjectURL(new Blob([wasm], { type: 'application/wasm' }));
+  ort_.env.wasm.numThreads = 1; ort_.env.wasm.simd = true; ort_.env.wasm.proxy = false;
+  ort_.env.wasm.wasmPaths = { 'ort-wasm-simd.wasm': wasmUrl, 'ort-wasm-simd-threaded.wasm': wasmUrl };
+  const encB = await fetchParts('models/mobile_sam_encoder.onnx', upd);
+  const decB = await fetchParts('models/mobile_sam_decoder.onnx', upd);
+  busy('در حال آماده‌سازی مدل…', ''); await yieldUI();
+  const opt = { executionProviders: ['wasm'], graphOptimizationLevel: 'all' };
+  enc = await ort_.InferenceSession.create(encB, opt);
+  dec = await ort_.InferenceSession.create(decB, opt);
+}
+
+// ---------- image loading ----------
+async function loadFile(file) {
+  if (!file) return;
+  busy('در حال بارگذاری تصویر…'); await yieldUI();
+  try {
+    let bmp; try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch (_) { bmp = await createImageBitmap(file); }
+    const sc = Math.min(1, 3072 / Math.max(bmp.width, bmp.height));
+    const ow = Math.max(1, Math.round(bmp.width * sc)), oh = Math.max(1, Math.round(bmp.height * sc));
+    origC = document.createElement('canvas'); origC.width = ow; origC.height = oh;
+    const ox = origC.getContext('2d'); ox.imageSmoothingQuality = 'high'; ox.drawImage(bmp, 0, 0, ow, oh);
+    const s2 = 1024 / Math.max(ow, oh); W = Math.max(1, Math.round(ow * s2)); H = Math.max(1, Math.round(oh * s2));
+    workC = document.createElement('canvas'); workC.width = W; workC.height = H;
+    const wx = workC.getContext('2d'); wx.imageSmoothingQuality = 'high'; wx.drawImage(origC, 0, 0, W, H);
+    emb = null; objects = []; selId = null; nextId = 1; undoS = []; redoS = []; tool = 'select';
+    const p = $('preview'); p.width = W; p.height = H; p.getContext('2d').drawImage(workC, 0, 0); p.classList.remove('hide'); $('startRow').classList.remove('hide');
+    show('secPick');
+  } catch (e) { toast('بارگذاری تصویر ناموفق بود: ' + e.message); }
+  busy(null);
+}
+$('btnGallery').onclick = () => $('fileGallery').click();
+$('btnCamera').onclick = () => $('fileCamera').click();
+$('fileGallery').onchange = e => { loadFile(e.target.files[0]); e.target.value = ''; };
+$('fileCamera').onchange = e => { loadFile(e.target.files[0]); e.target.value = ''; };
+
+$('btnStart').onclick = async () => {
+  if (!workC) return;
+  if (emb) { show('secEdit'); initEditor(); return; }
+  try {
+    await ensureModels();
+    busy('در حال تحلیل تصویر…', 'ممکن است چند ثانیه طول بکشد'); await yieldUI();
+    const rgba = workC.getContext('2d').getImageData(0, 0, W, H).data;
+    const out = await enc.run({ images: new ort_.Tensor('float32', C.preprocess(rgba, W, H), [1, 3, 1024, 1024]) });
+    emb = out.image_embeddings;
+    show('secEdit'); initEditor();
+  } catch (e) { console.error(e); toast('خطا در اجرای مدل: ' + (e.message || e)); }
+  busy(null);
+};
+
+// ---------- editor state (immutable objects + snapshots) ----------
+const snap = () => ({ objects: objects.slice(), selId });
+function commit(before) { undoS.push(before); if (undoS.length > 30) undoS.shift(); redoS = []; sync(); }
+function sync() { $('btnUndo').disabled = !undoS.length; $('btnRedo').disabled = !redoS.length; renderList(); render(); }
+$('btnUndo').onclick = () => { if (!undoS.length) return; redoS.push(snap()); const s = undoS.pop(); objects = s.objects; selId = s.selId; sync(); };
+$('btnRedo').onclick = () => { if (!redoS.length) return; undoS.push(snap()); const s = redoS.pop(); objects = s.objects; selId = s.selId; sync(); };
+const sel = () => objects.find(o => o.id === selId);
+const setObj = o => { objects = objects.map(x => x.id === o.id ? o : x); };
+
+function initEditor() {
+  const v = $('view'); v.width = W; v.height = H;
+  const t = $('tools'); t.innerHTML = '';
+  TOOLS.forEach(([k, label]) => { const b = document.createElement('button'); b.className = 'chip' + (k === tool ? ' on' : ''); b.textContent = label; b.onclick = () => setTool(k); b.dataset.k = k; t.appendChild(b); });
+  setTool(tool); sync();
+}
+function setTool(k) {
+  tool = k;
+  [...$('tools').children].forEach(b => b.classList.toggle('on', b.dataset.k === k));
+  $('hint').textContent = TOOLS.find(x => x[0] === k)[2] + ' • دو انگشت: زوم صفحه';
+  const brush = k === 'brushAdd' || k === 'brushErase';
+  $('brushRow').classList.toggle('hide', !brush);
+  $('view').style.touchAction = brush ? 'none' : 'manipulation';
+}
+
+// ---------- rendering ----------
+let overlayC = null, rafPending = false;
+function render() { if (rafPending) return; rafPending = true; requestAnimationFrame(() => { rafPending = false; drawNow(); }); }
+function drawNow() {
+  if (!workC) return;
+  const v = $('view'), c = v.getContext('2d');
+  c.drawImage(workC, 0, 0);
+  if (!showMasks) return;
+  if (!overlayC) overlayC = document.createElement('canvas');
+  overlayC.width = W; overlayC.height = H;
+  const octx = overlayC.getContext('2d'), id = octx.createImageData(W, H), d = id.data;
+  for (const o of objects) {
+    if (!o.visible) continue;
+    const isSel = o.id === selId, a = isSel ? 150 : 105, m = o.mask, [r, g, b] = o.color;
+    for (let i = 0, j = 0; i < m.length; i++, j += 4) if (m[i]) { d[j] = r; d[j + 1] = g; d[j + 2] = b; d[j + 3] = a; }
+    if (isSel) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = y * W + x; if (!m[i]) continue;
+      if (x === 0 || y === 0 || x === W - 1 || y === H - 1 || !m[i - 1] || !m[i + 1] || !m[i - W] || !m[i + W]) { const j = i * 4; d[j] = d[j + 1] = d[j + 2] = d[j + 3] = 255; }
+    }
+  }
+  octx.putImageData(id, 0, 0); c.drawImage(overlayC, 0, 0);
+  const s = sel(); if (s && s.visible) s.points.forEach(p => {
+    const R = Math.max(5, W / 120);
+    c.beginPath(); c.arc(p.x, p.y, R * 1.5, 0, 7); c.fillStyle = '#fff'; c.fill();
+    c.beginPath(); c.arc(p.x, p.y, R, 0, 7); c.fillStyle = p.positive ? '#2e7d32' : '#c62828'; c.fill();
+  });
+}
+function renderList() {
+  const L = $('objList'); L.innerHTML = '';
+  $('objTitle').textContent = objects.length ? `اشیا: ${objects.length} (برای انتخاب روی نام بزنید)` : 'هنوز شیئی انتخاب نشده؛ روی تصویر لمس کنید یا «تشخیص خودکار» را بزنید';
+  for (const o of objects) {
+    const b = document.createElement('button'); b.className = 'obj' + (o.id === selId ? ' sel' : '');
+    b.innerHTML = `<span class="dot" style="background:rgb(${o.color})"></span>`; b.append(o.name);
+    b.onclick = () => { selId = selId === o.id ? null : o.id; renderList(); render(); }; L.appendChild(b);
+  }
+  const s = sel(); $('selRow').classList.toggle('hide', !s);
+  if (s) { $('chkOut').checked = s.checked; $('btnVis').textContent = s.visible ? 'مخفی کردن ماسک' : 'نمایش ماسک'; }
+}
+$('chkOut').onchange = e => { const s = sel(); if (s) { setObj({ ...s, checked: e.target.checked }); renderList(); } };
+$('btnVis').onclick = () => { const s = sel(); if (s) { setObj({ ...s, visible: !s.visible }); renderList(); render(); } };
+$('btnRename').onclick = () => { const s = sel(); if (!s) return; const n = prompt('نام شیء:', s.name); if (n && n.trim()) { setObj({ ...s, name: n.trim() }); renderList(); } };
+$('btnDeselect').onclick = () => { selId = null; renderList(); render(); };
+$('btnDel').onclick = () => { const s = sel(); if (!s) return; const b = snap(); objects = objects.filter(o => o.id !== s.id); selId = null; commit(b); };
+$('btnClear').onclick = () => { if (!objects.length) return; const b = snap(); objects = []; selId = null; commit(b); };
+$('btnNew').onclick = () => { show('secPick'); };
+$('btnMasks').onclick = () => { showMasks = !showMasks; $('btnMasks').textContent = showMasks ? 'مخفی کردن ماسک‌ها' : 'نمایش ماسک‌ها'; render(); };
+
+// ---------- segmentation actions ----------
+async function newObject(x, y) {
+  const before = snap(), pt = { x, y, positive: true };
+  busy('در حال جداسازی شیء…'); await yieldUI();
+  try {
+    const r = await C.decode(ort_, dec, emb, W, H, [pt], null), area = C.count(r.mask);
+    if (area < 20) toast('شیئی در این نقطه پیدا نشد. نقطهٔ دیگری را امتحان کنید.');
+    else { const id = nextId++; objects = objects.concat([{ id, name: 'شیء ' + id, color: PALETTE[(id - 1) % PALETTE.length], mask: r.mask, low: r.low, points: [pt], area, visible: true, checked: true, auto: false, edited: false }]); selId = id; commit(before); }
+  } catch (e) { console.error(e); toast('خطا در جداسازی: ' + e.message); }
+  busy(null);
+}
+async function refine(x, y, positive) {
+  const o = sel(); if (!o) { toast('ابتدا یک شیء را انتخاب کنید'); return; }
+  const before = snap(), pt = { x, y, positive };
+  busy('در حال اصلاح ماسک…'); await yieldUI();
+  try {
+    let u;
+    if (!o.edited) { const pts = o.points.concat([pt]), r = await C.decode(ort_, dec, emb, W, H, pts, o.low); u = { ...o, mask: r.mask, low: r.low, points: pts, area: C.count(r.mask) }; }
+    else { const r = await C.decode(ort_, dec, emb, W, H, [{ x, y, positive: true }], null), m = positive ? C.union([o.mask, r.mask], o.mask.length) : C.subtract(o.mask, r.mask); u = { ...o, mask: m, low: null, points: o.points.concat([pt]), area: C.count(m) }; }
+    if (u.area < 20) toast('با این نقطه شیء کاملاً حذف می‌شد؛ تغییر اعمال نشد.');
+    else { setObj(u); commit(before); }
+  } catch (e) { console.error(e); toast('خطا در اصلاح: ' + e.message); }
+  busy(null);
+}
+function tapAt(x, y) {
+  if (busyFlag || !emb) return;
+  const xi = Math.floor(x), yi = Math.floor(y); if (xi < 0 || yi < 0 || xi >= W || yi >= H) return;
+  if (tool === 'select') {
+    const hits = objects.filter(o => o.visible && o.mask[yi * W + xi]).sort((a, b) => a.area - b.area);
+    if (hits.length) { selId = hits[0].id; renderList(); render(); } else newObject(x, y);
+  } else if (tool === 'new') newObject(x, y);
+  else if (tool === 'pos') refine(x, y, true);
+  else if (tool === 'neg') refine(x, y, false);
+}
+$('btnAuto').onclick = async () => {
+  if (busyFlag || !emb) return;
+  const before = snap();
+  busy('در حال تشخیص خودکار اشیا…', ''); await yieldUI();
+  try {
+    const found = await C.autoSegment(ort_, dec, emb, W, H, async (d, t) => { busy('در حال تشخیص خودکار اشیا…', d + ' از ' + t); await sleep(0); }, 5);
+    const manual = objects.filter(o => !o.auto);
+    const created = found.map(c => { const id = nextId++; return { id, name: 'شیء ' + id, color: PALETTE[(id - 1) % PALETTE.length], mask: c.mask, low: null, points: [], area: C.count(c.mask), visible: true, checked: false, auto: true, edited: false }; });
+    objects = manual.concat(created); selId = null; commit(before);
+    toast(created.length ? created.length + ' شیء شناسایی شد. روی هر شیء بزنید یا از فهرست انتخاب کنید.' : 'شیئی خودکار پیدا نشد؛ با لمس انتخاب کنید.');
+  } catch (e) { console.error(e); toast('خطا در تشخیص خودکار: ' + e.message); }
+  busy(null);
+};
+
+// ---------- touch / brush ----------
+(function () {
+  const v = $('view'); let down = null, stroke = null, before = null, last = null;
+  const pos = e => { const r = v.getBoundingClientRect(); return { x: (e.clientX - r.left) * v.width / r.width, y: (e.clientY - r.top) * v.height / r.height, k: v.width / r.width }; };
+  const brush = () => tool === 'brushAdd' || tool === 'brushErase';
+  function paintTo(p) {
+    const o = sel(); if (!o || !stroke) return;
+    const R = +$('brushSize').value * p.k / 2 + 2;
+    if (last) { const n = Math.ceil(Math.hypot(p.x - last.x, p.y - last.y) / Math.max(1, R / 2)); for (let i = 1; i <= n; i++) C.paintCircle(stroke, W, H, last.x + (p.x - last.x) * i / n, last.y + (p.y - last.y) * i / n, R, tool === 'brushAdd'); }
+    else C.paintCircle(stroke, W, H, p.x, p.y, R, tool === 'brushAdd');
+    last = p; stroke.__dirty = true; setObj({ ...o, mask: stroke }); render();
+  }
+  v.addEventListener('pointerdown', e => {
+    if (busyFlag || !emb) return;
+    if (brush()) {
+      const o = sel(); if (!o) { toast('ابتدا یک شیء را انتخاب کنید'); return; }
+      before = snap(); stroke = o.mask.slice(); last = null; v.setPointerCapture(e.pointerId); paintTo(pos(e)); e.preventDefault();
+    } else down = { x: e.clientX, y: e.clientY, t: Date.now(), id: e.pointerId };
+  });
+  v.addEventListener('pointermove', e => { if (stroke) { paintTo(pos(e)); e.preventDefault(); } });
+  const up = e => {
+    if (stroke) {
+      const o = sel(); if (o) setObj({ ...o, mask: stroke, edited: true, low: null, area: C.count(stroke) });
+      stroke = null; last = null; commit(before); return;
+    }
+    if (down && e.pointerId === down.id && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 10 && Date.now() - down.t < 700) { const p = pos(e); tapAt(p.x, p.y); }
+    down = null;
+  };
+  v.addEventListener('pointerup', up);
+  v.addEventListener('pointercancel', () => { if (stroke) { objects = before.objects; selId = before.selId; stroke = null; last = null; sync(); } down = null; });
+})();
+
+// ---------- output ----------
+function outputObjects() { const c = objects.filter(o => o.checked); return c.length ? c : (sel() ? [sel()] : []); }
+function makeCutout(mask, crop) {
+  const ow = origC.width, oh = origC.height, full = document.createElement('canvas'); full.width = ow; full.height = oh;
+  const x = full.getContext('2d'); x.drawImage(origC, 0, 0);
+  const m = document.createElement('canvas'); m.width = W; m.height = H;
+  const mx = m.getContext('2d'), id = mx.createImageData(W, H);
+  for (let i = 0, j = 0; i < mask.length; i++, j += 4) if (mask[i]) { id.data[j] = id.data[j + 1] = id.data[j + 2] = id.data[j + 3] = 255; }
+  mx.putImageData(id, 0, 0);
+  x.globalCompositeOperation = 'destination-in'; x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high'; x.drawImage(m, 0, 0, ow, oh);
+  if (!crop) return full;
+  const bb = C.bbox(mask, W, H); if (!bb) return full;
+  const sx = ow / W, sy = oh / H, pad = 4;
+  const x0 = Math.max(0, Math.floor(bb[0] * sx) - pad), y0 = Math.max(0, Math.floor(bb[1] * sy) - pad);
+  const x1 = Math.min(ow, Math.ceil((bb[2] + 1) * sx) + pad), y1 = Math.min(oh, Math.ceil((bb[3] + 1) * sy) + pad);
+  const cr = document.createElement('canvas'); cr.width = x1 - x0; cr.height = y1 - y0;
+  cr.getContext('2d').drawImage(full, x0, y0, cr.width, cr.height, 0, 0, cr.width, cr.height); return cr;
+}
+function unionMask() { return C.union(outputObjects().map(o => o.mask), W * H); }
+function buildOutput() {
+  const sO = outputObjects(); if (!sO.length) { toast('ابتدا یک شیء را انتخاب کنید'); return false; }
+  cutC = makeCutout(unionMask(), $('chkCrop').checked); showOut(false); return true;
+}
+function showOut(orig) {
+  const box = $('outBox'); box.innerHTML = '';
+  const src = orig ? origC : cutC, cv = document.createElement('canvas'); cv.width = src.width; cv.height = src.height; cv.getContext('2d').drawImage(src, 0, 0); box.appendChild(cv);
+  $('outInfo').firstChild.textContent = `اندازه خروجی: ${cutC.width} × ${cutC.height} پیکسل`;
+  $('vCut').classList.toggle('on', !orig); $('vOrig').classList.toggle('on', orig);
+}
+$('btnCut').onclick = async () => { busy('در حال ساخت تصویر با پس‌زمینه شفاف…'); await yieldUI(); try { if (buildOutput()) show('secOut'); } catch (e) { toast('ساخت خروجی ناموفق بود: ' + e.message); } busy(null); };
+$('chkCrop').onchange = () => { if (buildOutput()) { } };
+$('vCut').onclick = () => showOut(false); $('vOrig').onclick = () => showOut(true);
+$('btnBack').onclick = () => show('secEdit');
+function toBlob(c) { return new Promise(r => c.toBlob(r, 'image/png')); }
+function stamp() { const d = new Date(), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`; }
+async function download(c, name) {
+  const b = await toBlob(c), a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name.replace(/[\\/:*?"<>|]/g, '_') + '_' + stamp() + '.png';
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 20000);
+}
+$('btnSave').onclick = async () => { await download(cutC, 'object'); toast('PNG ذخیره شد (پوشهٔ Downloads). برای گالری از «اشتراک‌گذاری» استفاده کنید.'); };
+$('btnShare').onclick = async () => {
+  const b = await toBlob(cutC), f = new File([b], 'object_' + stamp() + '.png', { type: 'image/png' });
+  if (navigator.canShare && navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f] }); } catch (_) { } }
+  else { await download(cutC, 'object'); toast('اشتراک‌گذاری در این مرورگر نیست؛ فایل دانلود شد.'); }
+};
+$('btnMask').onclick = async () => {
+  busy('در حال ساخت ماسک…'); await yieldUI();
+  const mk = unionMask(), m = document.createElement('canvas'); m.width = W; m.height = H; const x = m.getContext('2d'), id = x.createImageData(W, H);
+  for (let i = 0, j = 0; i < mk.length; i++, j += 4) { const v = mk[i] ? 255 : 0; id.data[j] = id.data[j + 1] = id.data[j + 2] = v; id.data[j + 3] = 255; }
+  x.putImageData(id, 0, 0); const big = document.createElement('canvas'); big.width = origC.width; big.height = origC.height;
+  const bx = big.getContext('2d'); bx.imageSmoothingEnabled = true; bx.imageSmoothingQuality = 'high'; bx.drawImage(m, 0, 0, big.width, big.height);
+  await download(big, 'mask'); busy(null);
+};
+$('btnEach').onclick = async () => {
+  const L = outputObjects(); if (!L.length) return; busy('در حال ذخیره تک‌تک اشیا…'); await yieldUI();
+  for (const o of L) { await download(makeCutout(o.mask, $('chkCrop').checked), o.name); await sleep(350); }
+  busy(null); toast(L.length + ' تصویر جداگانه دانلود شد (اگر مرورگر پرسید، اجازهٔ دانلود چندتایی بدهید).');
+};
+
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => { });
+</script>
+</body>
+</html>
